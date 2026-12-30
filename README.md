@@ -1,6 +1,6 @@
 # Blood Sport for AzerothCore
 
-An AzerothCore module for battlegrounds and arenas: fights last longer, crowd control is shorter, and playing pays.
+An AzerothCore module for PvP: in battlegrounds and arenas fights last longer, crowd control is shorter and playing pays. Out in the world, enemy towns are worth raiding.
 
 ## Features
 
@@ -8,6 +8,8 @@ An AzerothCore module for battlegrounds and arenas: fights last longer, crowd co
 - **Shorter crowd control:** stuns, fears, polymorph, roots, silences and the like last half as long.
 - **Battleground rewards:** gold, honor, reputation, experience, arena points and honorable kills, for winning, for losing and for every kill.
 - **Arena points without a rating:** win an unrated game and you earn points; lose it or leave early and you pay.
+- **Enemy towns:** everybody who lives in a town of the Alliance or the Horde is flagged for PvP. Killing them gives honor and a little gold.
+- **World buffs:** now and then such a kill gives your whole side on that continent a strong buff, such as Rallying Cry of the Dragonslayer.
 
 Every number can be changed or switched off. Rated arena games get no extra rewards and no costs.
 
@@ -26,20 +28,16 @@ Copy `conf/BloodSport.conf.dist` to `BloodSport.conf` and edit it. Every option 
 | `BloodSport.CC.Arena.DurationRate`, `.CC.Battleground.DurationRate` | `0.5` | How long crowd control lasts. `1` is no change. |
 | `BloodSport.Battleground.Win.*`, `.Lose.*`, `.PerKill.*` | | The rewards. `0` switches one off. |
 | `BloodSport.Arena.Unrated.*` | | Arena points for unrated games, won and lost. |
+| `BloodSport.World.*` | | PvP in enemy towns: the flag, honor, gold and buffs. |
 
 ## Good to know
 
 - Eye of the Storm, Strand of the Ancients and Isle of Conquest have no reputation of their own, so they give none.
 - Works with [NpcBots](https://github.com/trickerer/AzerothCore-wotlk-with-NPCBots): the kills of your bots count as yours. NpcBots are not required.
 
-## Coming from Nerf Herder?
+## Credits
 
-This was part of [Nerf Herder](https://github.com/whipowill/wow-acore-mod-nerf-herder). Copy your numbers over and rename the options: `NerfHerder.Battleground.Win.XPReward` is now `BloodSport.Battleground.Win.XPReward`, and so on. Four are different:
-
-- `NerfHerder.Battleground.DamageRate` and `.HealingRate` are `BloodSport.DamageRate` and `.HealingRate`.
-- `NerfHerder.CC.DurationRate` is gone: set the arena and the battleground rate.
-- The switches `NerfHerder.Battleground.Enabled`, `.Arena.Unrated.Enabled` and `.CC.Enabled` are gone: use a rate of `1` or a reward of `0`.
-- `NerfHerder.Battleground.PerKill.XPReward` is gone; it never did anything.
+The honor for creatures started from [mod-gain-honor-guard](https://github.com/azerothcore/mod-gain-honor-guard).
 
 ## License
 
@@ -49,4 +47,3 @@ This was part of [Nerf Herder](https://github.com/whipowill/wow-acore-mod-nerf-h
 
 - [AzerothCore](https://github.com/azerothcore/azerothcore-wotlk)
 - [AzerothCore module guide](https://www.azerothcore.org/wiki/create-a-module)
-- [Nerf Herder](https://github.com/whipowill/wow-acore-mod-nerf-herder)

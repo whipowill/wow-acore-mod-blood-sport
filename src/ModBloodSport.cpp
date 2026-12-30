@@ -1,21 +1,31 @@
 /*
- * Blood Sport: longer fights, shorter crowd control and better rewards in battlegrounds and arenas.
- * Released under the GNU AGPL v3 license (see LICENSE). Was part of Nerf Herder until 2026-12-29.
+ * Blood Sport: longer fights, shorter crowd control and better rewards in battlegrounds and arenas, and enemy towns worth raiding.
+ * Released under the GNU AGPL v3 license (see LICENSE).
  */
 
 #include "ModBloodSport.h"
+#include "Towns.h"
 #include "Battleground.h"
 #include "Chat.h"
 #include "Config.h"
+#include "Creature.h"
+#include "Formulas.h"
+#include "GameTime.h"
 #include "Group.h"
 #include "Map.h"
 #include "ObjectMgr.h"
 #include "Player.h"
+#include "Random.h"
 #include "ScriptMgr.h"
 #include "SpellAuras.h"
+#include "StringConvert.h"
 #include "StringFormat.h"
+#include "Tokenize.h"
 #include <algorithm>
+#include <atomic>
+#include <cmath>
 #include <string>
+#include <vector>
 
 // NpcBots helpers that also compile on a core WITHOUT NpcBots (there nobody is a bot).
 template <typename U> static auto IsBotUnit(U const* u, int) -> decltype(u->IsNPCBotOrPet()) { return u->IsNPCBotOrPet(); }
@@ -47,6 +57,13 @@ struct Settings
     uint32 arenaLose = 0;
     uint32 arenaLoseCost = 0;
     uint32 arenaLeaveCost = 0;
+    bool forcePvP = false;          // the open world
+    float honor = 0.0f;
+    float honorGrey = 0.0f;
+    uint32 plunder = 0;             // copper per level of the enemy
+    float buffChance = 0.0f;
+    uint32 buffCooldown = 0;        // seconds
+    std::vector<uint32> buffs;
 };
 
 static Settings S;
@@ -88,6 +105,24 @@ public:
         S.arenaLose = sConfigMgr->GetOption<uint32>("BloodSport.Arena.Unrated.Lose.APReward", 0);
         S.arenaLoseCost = sConfigMgr->GetOption<uint32>("BloodSport.Arena.Unrated.Lose.APCost", 100);
         S.arenaLeaveCost = sConfigMgr->GetOption<uint32>("BloodSport.Arena.Unrated.Leave.APCost", 100);
+
+        S.forcePvP = sConfigMgr->GetOption<bool>("BloodSport.World.ForcePvP", true);
+        S.honor = rate("BloodSport.World.HonorRate", 0.5f);
+        S.honorGrey = rate("BloodSport.World.HonorRateGrey", 0.25f);
+        S.plunder = sConfigMgr->GetOption<uint32>("BloodSport.World.PlunderPerLevel", 50);
+        S.buffChance = rate("BloodSport.World.Buff.Chance", 0.02f);
+        S.buffCooldown = sConfigMgr->GetOption<uint32>("BloodSport.World.Buff.Cooldown", 60) * MINUTE;
+        S.buffs.clear();
+        std::string const spells = sConfigMgr->GetOption<std::string>("BloodSport.World.Buff.Spells", "16609,22888,24425");
+        for (std::string_view token : Acore::Tokenize(spells, ',', false))
+        {
+            while (!token.empty() && token.front() == ' ')
+                token.remove_prefix(1);
+            while (!token.empty() && token.back() == ' ')
+                token.remove_suffix(1);
+            if (Optional<uint32> const id = Acore::StringTo<uint32>(token))
+                S.buffs.push_back(*id);
+        }
     }
 };
 
@@ -175,6 +210,68 @@ static void Give(Player* player, Rewards const& r, bool announce)
     }
 }
 
+// Now and then a kill brings a strong buff to everybody of the killer's side on that map. Each side has its own cooldown.
+static void MaybeWorldBuff(Player* player)
+{
+    static std::atomic<int64> last[2] = { 0, 0 };
+
+    TeamId const team = player->GetTeamId();
+    if (S.buffs.empty() || S.buffChance <= 0.0f || (team != TEAM_ALLIANCE && team != TEAM_HORDE))
+        return;
+    int64 const now = GameTime::GetGameTime().count();
+    int64 before = last[team];
+    if (now - before < int64(S.buffCooldown) || frand(0.0f, 1.0f) > S.buffChance)
+        return;
+    if (!last[team].compare_exchange_strong(before, now))   // the maps run at the same time: somebody else just got it
+        return;
+
+    uint32 const spell = S.buffs[urand(0, uint32(S.buffs.size()) - 1)];
+    player->GetMap()->DoForAllPlayers([team, spell](Player* p)
+    {
+        if (p->IsAlive() && p->GetTeamId() == team)
+            p->CastSpell(p, spell, true);
+    });
+}
+
+// Honor, a kill and a little gold for a creature flagged for PvP. After the module mod-gain-honor-guard.
+static void WorldKill(Player* player, Creature* victim)
+{
+    if (S.honor <= 0.0f || !victim->IsPvP() || victim->HasAuraType(SPELL_AURA_NO_PVP_CREDIT) || player->HasAura(SPELL_AURA_PLAYER_INACTIVE))
+        return;
+
+    uint8 const level = player->GetLevel();
+    uint8 const grey = Acore::XP::GetGrayLevel(level);
+    uint8 victimLevel = victim->GetLevel();
+    float rate = S.honor;
+    if (victimLevel <= grey)
+    {
+        if (S.honorGrey <= 0.0f)
+            return;
+        victimLevel = grey + 1;     // counts as just above the limit
+        rate = S.honorGrey;
+    }
+
+    player->UpdateHonorFields();
+    player->ApplyModUInt32Value(PLAYER_FIELD_KILLS, 1, true);
+    player->ApplyModUInt32Value(PLAYER_FIELD_LIFETIME_HONORABLE_KILLS, 1, true);
+    player->UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_EARN_HONORABLE_KILL);
+    player->UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_HK_CLASS, victim->getClass());
+    player->UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_HK_RACE, victim->getRace());
+    player->UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_HONORABLE_KILL_AT_AREA, player->GetAreaId());
+    player->UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_HONORABLE_KILL, 1, 0, victim);
+
+    float points = std::ceil(Acore::Honor::hk_honor_at_level_f(level) * float(victimLevel - grey) / float(level - grey));
+    AddPct(points, player->GetMaxPositiveAuraModifier(SPELL_AURA_MOD_HONOR_GAIN_PCT));
+    int32 const honor = int32(points * rate);
+    if (honor <= 0)
+        return;
+    player->ModifyHonorPoints(honor);
+    player->ApplyModUInt32Value(PLAYER_FIELD_TODAY_CONTRIBUTION, honor, true);
+    if (S.plunder)
+        player->ModifyMoney(int32(float(victimLevel * S.plunder) * frand(0.8f, 1.2f)));
+    MaybeWorldBuff(player);
+}
+
 static bool InBattle(Unit const* unit)
 {
     return unit && unit->FindMap() && unit->FindMap()->IsBattlegroundOrArena();
@@ -246,10 +343,14 @@ public:
         aura->SetDuration(after);
     }
 
-    // Rewards per kill, in battlegrounds only: arenas are winner-take-all. They go to the killer and their group.
+    // Rewards per kill, in battlegrounds (not in arenas, those are winner-take-all) and for creatures in the open world. They go to the killer and their group.
     void OnUnitDeath(Unit* unit, Unit* killer) override
     {
-        if (!S.enable || !killer || !InBattle(unit) || unit->GetMap()->IsBattleArena())
+        if (!S.enable || !killer || !unit || !unit->FindMap())
+            return;
+        bool const battleground = unit->GetMap()->IsBattleground();
+        Creature* creature = unit->GetMap()->Instanceable() ? nullptr : unit->ToCreature();
+        if (!battleground && (!creature || !creature->IsPvP()))
             return;
 
         // the player, or the player whose pet or bot it was
@@ -262,10 +363,14 @@ public:
             return;
 
         TeamId const victimTeam = unit->IsPlayer() ? unit->ToPlayer()->GetTeamId() : TEAM_NEUTRAL;
-        auto reward = [unit, victimTeam](Player* who)
+        auto reward = [unit, creature, victimTeam, battleground](Player* who)
         {
-            if (who->IsAlive() && who->IsAtGroupRewardDistance(unit) && who->GetTeamId() != victimTeam && InBattle(who) && !who->GetMap()->IsBattleArena())
+            if (!who->IsAlive() || !who->IsAtGroupRewardDistance(unit) || who->GetTeamId() == victimTeam || who->FindMap() != unit->FindMap())
+                return;
+            if (battleground)
                 Give(who, S.perKill, false);
+            else
+                WorldKill(who, creature);
         };
 
         if (Group* group = player->GetGroup())
@@ -276,6 +381,27 @@ public:
         }
         else
             reward(player);
+    }
+};
+
+// Everybody who lives in a town of the Alliance or the Horde can be attacked by the other side. Looked at once a second, because a respawn can take the flag away.
+class BloodSportCreature : public AllCreatureScript
+{
+public:
+    BloodSportCreature() : AllCreatureScript("BloodSportCreature") {}
+
+    void OnAllCreatureUpdate(Creature* creature, uint32 diff) override
+    {
+        if (!S.enable || !S.forcePvP)
+            return;
+        // each creature in its own part of the second, so that they do not all come at once
+        if ((uint64(GameTime::GetGameTimeMS().count()) + uint64(creature->GetGUID().GetCounter()) * 37) % IN_MILLISECONDS >= diff)
+            return;
+        // not what somebody called in: raiders, totems, pets; they only pass through
+        if (creature->IsPvP() || !creature->IsAlive() || creature->IsSummon() || creature->IsPet() || creature->GetMap()->Instanceable() || IsBotUnit(creature, 0))
+            return;
+        if (Towns.contains(creature->GetAreaId()))
+            creature->SetPvP(true);
     }
 };
 
@@ -323,5 +449,6 @@ void AddBloodSportScripts()
 {
     new BloodSportWorld();
     new BloodSportUnit();
+    new BloodSportCreature();
     new BloodSportBattleground();
 }

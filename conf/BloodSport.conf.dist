@@ -4,6 +4,7 @@
 # BLOOD SPORT
 #
 #    Battlegrounds and arenas: less damage and healing, shorter crowd control, extra rewards.
+#    The open world: enemy towns can be raided for honor and gold.
 #    `.reload config` applies a change.
 ###################################################################################################
 
@@ -107,3 +108,56 @@ BloodSport.Arena.Unrated.Lose.APReward = 0
 # points TAKEN for losing, and for leaving (or logging out) while the game is being played
 BloodSport.Arena.Unrated.Lose.APCost = 100
 BloodSport.Arena.Unrated.Leave.APCost = 100
+
+###################################################################################################
+# THE OPEN WORLD
+#
+#    Raids on enemy towns: their people can be attacked, and killing them pays.
+###################################################################################################
+
+#
+#    BloodSport.World.ForcePvP
+#        Description: Everybody who lives in a town or city of the Alliance or the Horde is flagged for
+#                     PvP. A change to 0 needs a restart.
+#        Default:     1 - (On)
+#                     0 - (Off)
+#
+
+BloodSport.World.ForcePvP = 1
+
+#
+#    BloodSport.World.HonorRate
+#    BloodSport.World.HonorRateGrey
+#        Description: Honor for killing a creature flagged for PvP, as a part of what a player of its
+#                     level would give. The second is for creatures that are grey to the killer.
+#        Default:     0.5, 0.25
+#                     0 - (Off. HonorRate = 0 also switches off the gold and the buff.)
+#
+
+BloodSport.World.HonorRate = 0.5
+BloodSport.World.HonorRateGrey = 0.25
+
+#
+#    BloodSport.World.PlunderPerLevel
+#        Description: Gold for such a kill, in copper per level of the creature (20% more or less).
+#        Default:     50
+#                     0  - (Off)
+#
+
+BloodSport.World.PlunderPerLevel = 50
+
+#
+#    BloodSport.World.Buff.Chance
+#    BloodSport.World.Buff.Cooldown
+#    BloodSport.World.Buff.Spells
+#        Description: Such a kill has a small chance (1.0 = always) to give everybody of the killer's
+#                     side on that continent one of these buffs. Then that side waits this many minutes.
+#        Default:     0.02 - (2%, 0 is off)
+#                     60
+#                     "16609,22888,24425" - (Warchief's Blessing, Rallying Cry of the Dragonslayer,
+#                                            Spirit of Zandalar)
+#
+
+BloodSport.World.Buff.Chance = 0.02
+BloodSport.World.Buff.Cooldown = 60
+BloodSport.World.Buff.Spells = "16609,22888,24425"
