@@ -1,0 +1,109 @@
+[worldserver]
+
+###################################################################################################
+# BLOOD SPORT
+#
+#    Battlegrounds and arenas: less damage and healing, shorter crowd control, extra rewards.
+#    `.reload config` applies a change.
+###################################################################################################
+
+#
+#    BloodSport.Enable
+#        Description: Switch for the whole module.
+#        Default:     1 - (On)
+#                     0 - (Off)
+#
+
+BloodSport.Enable = 1
+
+#
+#    BloodSport.DamageRate
+#    BloodSport.HealingRate
+#        Description: How much of the normal damage and healing is left in battlegrounds and arenas,
+#                     so that fights last longer.
+#        Default:     0.7 - (70%)
+#                     1   - (no change)
+#
+
+BloodSport.DamageRate = 0.7
+BloodSport.HealingRate = 0.7
+
+###################################################################################################
+# CROWD CONTROL
+#
+#    Stuns, fears, disorients (such as polymorph and sap), roots, silences, disarms, pacify and
+#    charm, on players, bots and pets alike. After diminishing returns.
+###################################################################################################
+
+#
+#    BloodSport.CC.Arena.DurationRate
+#    BloodSport.CC.Battleground.DurationRate
+#        Description: How long crowd control lasts, as a part of its normal time.
+#        Default:     0.5 - (half as long)
+#                     1   - (no change)
+#
+
+BloodSport.CC.Arena.DurationRate = 0.5
+BloodSport.CC.Battleground.DurationRate = 0.5
+
+#
+#    BloodSport.CC.MinDurationMs
+#        Description: Shortened crowd control never lasts less than this many milliseconds.
+#        Default:     1000
+#
+
+BloodSport.CC.MinDurationMs = 1000
+
+###################################################################################################
+# BATTLEGROUND REWARDS
+#
+#    On top of what the game gives. Not for arenas. 0 switches a reward off.
+#
+#    HKReward       honorable kills
+#    RepReward      reputation (Warsong Gulch, Arathi Basin and Alterac Valley)
+#    HonorReward    honor
+#    APReward       arena points
+#    GoldReward     copper per character level (5000 = 50 silver per level)
+#    XPReward       experience, in percent of the current level
+###################################################################################################
+
+# for winning
+BloodSport.Battleground.Win.HKReward = 0
+BloodSport.Battleground.Win.RepReward = 500
+BloodSport.Battleground.Win.HonorReward = 500
+BloodSport.Battleground.Win.APReward = 0
+BloodSport.Battleground.Win.GoldReward = 5000
+BloodSport.Battleground.Win.XPReward = 20
+
+# for losing
+BloodSport.Battleground.Lose.HKReward = 0
+BloodSport.Battleground.Lose.RepReward = 250
+BloodSport.Battleground.Lose.HonorReward = 250
+BloodSport.Battleground.Lose.APReward = 0
+BloodSport.Battleground.Lose.GoldReward = 2500
+BloodSport.Battleground.Lose.XPReward = 10
+
+# for every kill, to the killer and their group nearby (the game already gives honor and a kill)
+BloodSport.Battleground.PerKill.HKReward = 0
+BloodSport.Battleground.PerKill.RepReward = 20
+BloodSport.Battleground.PerKill.HonorReward = 0
+BloodSport.Battleground.PerKill.APReward = 1
+BloodSport.Battleground.PerKill.GoldReward = 0
+
+###################################################################################################
+# ARENA POINTS FOR UNRATED GAMES
+#
+#    Unrated games (skirmishes) give no arena points of their own. Rated games are never touched.
+#    A player never goes below 0 points. 0 switches a line off.
+###################################################################################################
+
+# games shorter than this many seconds after the gates open pay and cost nothing
+BloodSport.Arena.Unrated.MinDuration = 30
+
+# points for winning, and for losing
+BloodSport.Arena.Unrated.Win.APReward = 100
+BloodSport.Arena.Unrated.Lose.APReward = 0
+
+# points TAKEN for losing, and for leaving (or logging out) while the game is being played
+BloodSport.Arena.Unrated.Lose.APCost = 100
+BloodSport.Arena.Unrated.Leave.APCost = 100
