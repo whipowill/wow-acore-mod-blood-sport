@@ -21,6 +21,7 @@
 #include "StringConvert.h"
 #include "StringFormat.h"
 #include "Tokenize.h"
+#include "World.h"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -30,6 +31,8 @@
 // NpcBots helpers that also compile on a core WITHOUT NpcBots (there nobody is a bot).
 template <typename U> static auto IsBotUnit(U const* u, int) -> decltype(u->IsNPCBotOrPet()) { return u->IsNPCBotOrPet(); }
 template <typename U> [[maybe_unused]] static bool IsBotUnit(U const*, long) { return false; }
+template <typename U> static auto IsBot(U const* u, int) -> decltype(u->IsNPCBot()) { return u->IsNPCBot(); }     // a bot, not its pet
+template <typename U> [[maybe_unused]] static bool IsBot(U const*, long) { return false; }
 template <typename C> static auto BotOwner(C const* c, int) -> decltype(c->GetBotOwner()) { return c->GetBotOwner(); }
 template <typename C> [[maybe_unused]] static Player* BotOwner(C const*, long) { return nullptr; }
 
@@ -43,20 +46,23 @@ struct Rewards
     uint32 experience = 0;  // percent of the current level
 };
 
+// The same settings for battlegrounds and for arenas.
+struct Battle
+{
+    float damage = 1.0f;
+    float healing = 1.0f;
+    float cc = 1.0f;
+    Rewards win, lose, perKill;     // these and the next three: in arenas for unrated games only
+    uint32 loseCost = 0;            // arena points
+    uint32 leaveCost = 0;
+    uint32 minDuration = 0;         // seconds
+};
+
 struct Settings
 {
     bool enable = false;
-    float damage = 1.0f;
-    float healing = 1.0f;
-    float ccArena = 1.0f;
-    float ccBattleground = 1.0f;
     int32 ccMinMs = 1000;
-    Rewards win, lose, perKill;
-    uint32 arenaMinDuration = 30;   // seconds
-    uint32 arenaWin = 0;            // unrated games only, all of these are arena points
-    uint32 arenaLose = 0;
-    uint32 arenaLoseCost = 0;
-    uint32 arenaLeaveCost = 0;
+    Battle battleground, arena;
     bool forcePvP = false;          // the open world
     float honor = 0.0f;
     float honorGrey = 0.0f;
@@ -76,35 +82,44 @@ public:
     void OnAfterConfigLoad(bool /*reload*/) override
     {
         auto rate = [](char const* name, float def) { return std::max(0.0f, sConfigMgr->GetOption<float>(name, def)); };
-        auto rewards = [](std::string const& name, Rewards const& def)
+        auto rewards = [](std::string const& name, Rewards const& def)     // name: such as "Battleground.Win"
         {
             Rewards r;
-            r.kills = sConfigMgr->GetOption<uint32>("BloodSport.Battleground." + name + ".HKReward", def.kills);
-            r.reputation = sConfigMgr->GetOption<uint32>("BloodSport.Battleground." + name + ".RepReward", def.reputation);
-            r.honor = sConfigMgr->GetOption<uint32>("BloodSport.Battleground." + name + ".HonorReward", def.honor);
-            r.arena = sConfigMgr->GetOption<uint32>("BloodSport.Battleground." + name + ".APReward", def.arena);
-            r.gold = sConfigMgr->GetOption<uint32>("BloodSport.Battleground." + name + ".GoldReward", def.gold);
-            if (name != "PerKill")
-                r.experience = sConfigMgr->GetOption<uint32>("BloodSport.Battleground." + name + ".XPReward", def.experience);
+            bool const arena = name.starts_with("Arena");
+            r.kills = sConfigMgr->GetOption<uint32>("BloodSport." + name + ".HKReward", def.kills);
+            if (!arena)     // no faction belongs to an arena
+                r.reputation = sConfigMgr->GetOption<uint32>("BloodSport." + name + ".RepReward", def.reputation);
+            r.honor = sConfigMgr->GetOption<uint32>("BloodSport." + name + ".HonorReward", def.honor);
+            r.arena = sConfigMgr->GetOption<uint32>("BloodSport." + name + ".APReward", def.arena);
+            r.gold = sConfigMgr->GetOption<uint32>("BloodSport." + name + ".GoldReward", def.gold);
+            if (!name.ends_with("PerKill"))
+                r.experience = sConfigMgr->GetOption<uint32>("BloodSport." + name + ".XPReward", def.experience);
             return r;
         };
 
         S.enable = sConfigMgr->GetOption<bool>("BloodSport.Enable", true);
-        S.damage = rate("BloodSport.DamageRate", 0.7f);
-        S.healing = rate("BloodSport.HealingRate", 0.7f);
-        S.ccArena = rate("BloodSport.CC.Arena.DurationRate", 0.5f);
-        S.ccBattleground = rate("BloodSport.CC.Battleground.DurationRate", 0.5f);
+        S.battleground.damage = rate("BloodSport.Battleground.DamageRate", 0.7f);
+        S.battleground.healing = rate("BloodSport.Battleground.HealingRate", 0.7f);
+        S.battleground.cc = rate("BloodSport.CC.Battleground.DurationRate", 0.5f);
+        S.arena.damage = rate("BloodSport.Arena.DamageRate", 0.7f);
+        S.arena.healing = rate("BloodSport.Arena.HealingRate", 0.7f);
+        S.arena.cc = rate("BloodSport.CC.Arena.DurationRate", 0.5f);
         S.ccMinMs = sConfigMgr->GetOption<int32>("BloodSport.CC.MinDurationMs", 1000);
 
-        S.win = rewards("Win", { 0, 500, 500, 0, 5000, 20 });
-        S.lose = rewards("Lose", { 0, 250, 250, 0, 2500, 10 });
-        S.perKill = rewards("PerKill", { 0, 20, 0, 1, 0, 0 });
+        // kills, reputation, honor, arena points, gold, experience
+        S.battleground.win = rewards("Battleground.Win", { 0, 500, 500, 0, 5000, 20 });
+        S.battleground.lose = rewards("Battleground.Lose", { 0, 250, 250, 0, 2500, 10 });
+        S.battleground.perKill = rewards("Battleground.PerKill", { 0, 20, 0, 1, 0, 0 });
+        S.battleground.loseCost = sConfigMgr->GetOption<uint32>("BloodSport.Battleground.Lose.APCost", 0);
+        S.battleground.leaveCost = sConfigMgr->GetOption<uint32>("BloodSport.Battleground.Leave.APCost", 0);
+        S.battleground.minDuration = sConfigMgr->GetOption<uint32>("BloodSport.Battleground.MinDuration", 0);
 
-        S.arenaMinDuration = sConfigMgr->GetOption<uint32>("BloodSport.Arena.Unrated.MinDuration", 30);
-        S.arenaWin = sConfigMgr->GetOption<uint32>("BloodSport.Arena.Unrated.Win.APReward", 100);
-        S.arenaLose = sConfigMgr->GetOption<uint32>("BloodSport.Arena.Unrated.Lose.APReward", 0);
-        S.arenaLoseCost = sConfigMgr->GetOption<uint32>("BloodSport.Arena.Unrated.Lose.APCost", 100);
-        S.arenaLeaveCost = sConfigMgr->GetOption<uint32>("BloodSport.Arena.Unrated.Leave.APCost", 100);
+        S.arena.win = rewards("Arena.Unrated.Win", { 0, 0, 0, 100, 0, 0 });
+        S.arena.lose = rewards("Arena.Unrated.Lose", { 0, 0, 0, 0, 0, 0 });
+        S.arena.perKill = rewards("Arena.Unrated.PerKill", { 0, 0, 0, 0, 0, 0 });
+        S.arena.loseCost = sConfigMgr->GetOption<uint32>("BloodSport.Arena.Unrated.Lose.APCost", 100);
+        S.arena.leaveCost = sConfigMgr->GetOption<uint32>("BloodSport.Arena.Unrated.Leave.APCost", 100);
+        S.arena.minDuration = sConfigMgr->GetOption<uint32>("BloodSport.Arena.Unrated.MinDuration", 30);
 
         S.forcePvP = sConfigMgr->GetOption<bool>("BloodSport.World.ForcePvP", true);
         S.honor = rate("BloodSport.World.HonorRate", 0.5f);
@@ -277,6 +292,21 @@ static bool InBattle(Unit const* unit)
     return unit && unit->FindMap() && unit->FindMap()->IsBattlegroundOrArena();
 }
 
+// call only where InBattle() is true
+static Battle const& BattleOf(Unit const* unit)
+{
+    return unit->FindMap()->IsBattleArena() ? S.arena : S.battleground;
+}
+
+// Did the game end too soon after the gates opened to count? The game's clock starts with the first player inside, before the gates open.
+static bool TooShort(Battleground* bg, uint32 minDuration)
+{
+    if (!minDuration)
+        return false;
+    uint32 const wait = bg->GetBgTypeID() == BATTLEGROUND_SA ? 120 : sWorld->getIntConfig(bg->isArena() ? CONFIG_ARENA_PREP_TIME : CONFIG_BATTLEGROUND_PREP_TIME);
+    return bg->GetStartTime() < (wait + minDuration) * IN_MILLISECONDS;
+}
+
 class BloodSportUnit : public UnitScript
 {
 public:
@@ -289,25 +319,25 @@ public:
     void ModifyPeriodicDamageAurasTick(Unit* victim, Unit* attacker, uint32& damage, SpellInfo const* /*spell*/) override
     {
         if (S.enable && attacker && InBattle(victim))
-            damage = uint32(float(damage) * S.damage);
+            damage = uint32(float(damage) * BattleOf(victim).damage);
     }
 
     void ModifyMeleeDamage(Unit* victim, Unit* attacker, uint32& damage) override
     {
         if (S.enable && attacker && InBattle(victim))
-            damage = uint32(float(damage) * S.damage);
+            damage = uint32(float(damage) * BattleOf(victim).damage);
     }
 
     void ModifySpellDamageTaken(Unit* victim, Unit* attacker, int32& damage, SpellInfo const* /*spell*/) override
     {
         if (S.enable && attacker && InBattle(victim))
-            damage = int32(float(damage) * S.damage);
+            damage = int32(float(damage) * BattleOf(victim).damage);
     }
 
     void ModifyHealReceived(Unit* patient, Unit* /*healer*/, uint32& heal, SpellInfo const* /*spell*/) override
     {
         if (S.enable && InBattle(patient))
-            heal = uint32(float(heal) * S.healing);
+            heal = uint32(float(heal) * BattleOf(patient).healing);
     }
 
     // CROWD CONTROL: a stun, fear, disorient (polymorph, sap ...), root, silence, disarm, pacify or charm that has JUST been applied lasts only a part of its normal time. Same
@@ -317,7 +347,7 @@ public:
         if (!S.enable || !aura || !InBattle(unit))
             return;
 
-        float const rate = unit->GetMap()->IsBattleArena() ? S.ccArena : S.ccBattleground;
+        float const rate = BattleOf(unit).cc;
         if (rate >= 1.0f)
             return;
 
@@ -343,14 +373,15 @@ public:
         aura->SetDuration(after);
     }
 
-    // Rewards per kill, in battlegrounds (not in arenas, those are winner-take-all) and for creatures in the open world. They go to the killer and their group.
+    // Rewards per kill, in battlegrounds, in unrated arena games (players and bots only) and for creatures in the open world. They go to the killer and their group.
     void OnUnitDeath(Unit* unit, Unit* killer) override
     {
         if (!S.enable || !killer || !unit || !unit->FindMap())
             return;
         bool const battleground = unit->GetMap()->IsBattleground();
+        bool const arena = unit->GetMap()->IsBattleArena() && (unit->IsPlayer() || IsBot(unit, 0));
         Creature* creature = unit->GetMap()->Instanceable() ? nullptr : unit->ToCreature();
-        if (!battleground && (!creature || !creature->IsPvP()))
+        if (!battleground && !arena && (!creature || !creature->IsPvP()))
             return;
 
         // the player, or the player whose pet or bot it was
@@ -362,13 +393,22 @@ public:
         if (!player || player->GetTypeId() != TYPEID_PLAYER)
             return;
 
-        TeamId const victimTeam = unit->IsPlayer() ? unit->ToPlayer()->GetTeamId() : TEAM_NEUTRAL;
-        auto reward = [unit, creature, victimTeam, battleground](Player* who)
+        if (arena)
         {
-            if (!who->IsAlive() || !who->IsAtGroupRewardDistance(unit) || who->GetTeamId() == victimTeam || who->FindMap() != unit->FindMap())
+            Battleground const* bg = player->GetBattleground();
+            if (!bg || bg->isRated() || bg->GetStatus() != STATUS_IN_PROGRESS)
                 return;
-            if (battleground)
-                Give(who, S.perKill, false);
+        }
+
+        // the teams of an arena game are made per game: both can be of the same faction
+        auto teamOf = [arena](Player const* who) { return arena ? who->GetBgTeamId() : who->GetTeamId(); };
+        TeamId const victimTeam = unit->IsPlayer() ? teamOf(unit->ToPlayer()) : TEAM_NEUTRAL;
+        auto reward = [unit, creature, victimTeam, teamOf](Player* who)
+        {
+            if (!who->IsAlive() || !who->IsAtGroupRewardDistance(unit) || teamOf(who) == victimTeam || who->FindMap() != unit->FindMap())
+                return;
+            if (InBattle(unit))
+                Give(who, BattleOf(unit).perKill, false);
             else
                 WorldKill(who, creature);
         };
@@ -411,11 +451,11 @@ public:
     BloodSportBattleground() : AllBattlegroundScript("BloodSportBattleground",
         { ALLBATTLEGROUNDHOOK_ON_BATTLEGROUND_END_REWARD, ALLBATTLEGROUNDHOOK_ON_BATTLEGROUND_REMOVE_PLAYER_AT_LEAVE }) {}
 
-    // Leaving (or logging out of) an unrated arena game that is being played costs arena points, like losing. Before the gates open and after the end it costs nothing.
+    // Leaving (or logging out of) a battleground or an unrated arena game that is being played can cost arena points. Before the gates open and after the end it costs nothing.
     void OnBattlegroundRemovePlayerAtLeave(Battleground* bg, Player* player) override
     {
-        if (S.enable && bg->isArena() && !bg->isRated() && bg->GetStatus() == STATUS_IN_PROGRESS)
-            TakeArenaPoints(player, S.arenaLeaveCost);
+        if (S.enable && !(bg->isArena() && bg->isRated()) && bg->GetStatus() == STATUS_IN_PROGRESS)
+            TakeArenaPoints(player, bg->isArena() ? S.arena.leaveCost : S.battleground.leaveCost);
     }
 
     void OnBattlegroundEndReward(Battleground* bg, Player* player, TeamId winner) override
@@ -423,24 +463,20 @@ public:
         if (!S.enable)
             return;
 
-        if (!bg->isArena())
-        {
-            if (InBattle(player))
-                Give(player, player->GetTeamId() == winner ? S.win : S.lose, true);
-            return;
-        }
-
-        // Arenas: unrated games only, and none that ended almost at once (the other side never showed up).
-        if (bg->isRated() || winner == TEAM_NEUTRAL || bg->GetStartTime() < uint32(bg->GetStartDelayTime()) + S.arenaMinDuration * IN_MILLISECONDS)
+        bool const arena = bg->isArena();
+        Battle const& battle = arena ? S.arena : S.battleground;
+        // Arenas: unrated games only, and nothing for a draw. Neither pays when it ended almost at once (the other side never showed up).
+        if ((arena && (bg->isRated() || winner == TEAM_NEUTRAL)) || (!arena && !InBattle(player)) || TooShort(bg, battle.minDuration))
             return;
 
-        // teams are made per game and can differ from the player's faction
-        if (player->GetBgTeamId() == winner)
-            GiveArenaPoints(player, S.arenaWin, true);
+        // the teams of an arena game are made per game and can differ from the player's faction
+        if ((arena ? player->GetBgTeamId() : player->GetTeamId()) == winner)
+            Give(player, battle.win, true);
         else
         {
-            GiveArenaPoints(player, S.arenaLose, true);
-            TakeArenaPoints(player, S.arenaLoseCost);
+            Give(player, battle.lose, true);
+            if (winner != TEAM_NEUTRAL)     // a draw costs nothing
+                TakeArenaPoints(player, battle.loseCost);
         }
     }
 };

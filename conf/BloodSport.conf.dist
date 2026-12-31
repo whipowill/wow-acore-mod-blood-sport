@@ -17,23 +17,34 @@
 
 BloodSport.Enable = 1
 
+###################################################################################################
+# DAMAGE AND HEALING
 #
-#    BloodSport.DamageRate
-#    BloodSport.HealingRate
-#        Description: How much of the normal damage and healing is left in battlegrounds and arenas,
-#                     so that fights last longer.
+#    In rated arena games too.
+###################################################################################################
+
+#
+#    BloodSport.Battleground.DamageRate
+#    BloodSport.Battleground.HealingRate
+#    BloodSport.Arena.DamageRate
+#    BloodSport.Arena.HealingRate
+#        Description: How much of the normal damage and healing is left, so that fights last longer.
+#                     ChromieCraft has done the same with damage (20% less, a DamageRate of 0.8).
 #        Default:     0.7 - (70%)
 #                     1   - (no change)
 #
 
-BloodSport.DamageRate = 0.7
-BloodSport.HealingRate = 0.7
+BloodSport.Battleground.DamageRate = 0.7
+BloodSport.Battleground.HealingRate = 0.7
+BloodSport.Arena.DamageRate = 0.7
+BloodSport.Arena.HealingRate = 0.7
 
 ###################################################################################################
 # CROWD CONTROL
 #
 #    Stuns, fears, disorients (such as polymorph and sap), roots, silences, disarms, pacify and
 #    charm, on players, bots and pets alike. After diminishing returns.
+#    Why: battlegrounds are a crowd control fest otherwise.
 ###################################################################################################
 
 #
@@ -56,17 +67,28 @@ BloodSport.CC.Battleground.DurationRate = 0.5
 BloodSport.CC.MinDurationMs = 1000
 
 ###################################################################################################
-# BATTLEGROUND REWARDS
+# REWARDS AND COSTS
 #
-#    On top of what the game gives. Not for arenas. 0 switches a reward off.
+#    The same settings for battlegrounds and for arenas, on top of what the game gives.
+#    Rated arena games are never touched. 0 switches a line off.
 #
 #    HKReward       honorable kills
-#    RepReward      reputation (Warsong Gulch, Arathi Basin and Alterac Valley)
+#    RepReward      reputation (Warsong Gulch, Arathi Basin and Alterac Valley; no faction belongs
+#                   to an arena, so arenas do not have this one)
 #    HonorReward    honor
 #    APReward       arena points
 #    GoldReward     copper per character level (5000 = 50 silver per level)
-#    XPReward       experience, in percent of the current level
+#    XPReward       experience, in percent of the current level (not for kills)
+#    APCost         arena points TAKEN away. Nobody goes below 0. A draw costs nothing.
+#    MinDuration    a game that ends sooner than this many seconds after the gates open gives and
+#                   costs nothing at its end
 ###################################################################################################
+
+#
+# BATTLEGROUNDS
+#
+
+BloodSport.Battleground.MinDuration = 0
 
 # for winning
 BloodSport.Battleground.Win.HKReward = 0
@@ -83,6 +105,10 @@ BloodSport.Battleground.Lose.HonorReward = 250
 BloodSport.Battleground.Lose.APReward = 0
 BloodSport.Battleground.Lose.GoldReward = 2500
 BloodSport.Battleground.Lose.XPReward = 10
+BloodSport.Battleground.Lose.APCost = 0
+
+# for leaving (or logging out) while the game is being played
+BloodSport.Battleground.Leave.APCost = 0
 
 # for every kill, to the killer and their group nearby (the game already gives honor and a kill)
 BloodSport.Battleground.PerKill.HKReward = 0
@@ -91,23 +117,36 @@ BloodSport.Battleground.PerKill.HonorReward = 0
 BloodSport.Battleground.PerKill.APReward = 1
 BloodSport.Battleground.PerKill.GoldReward = 0
 
-###################################################################################################
-# ARENA POINTS FOR UNRATED GAMES
 #
-#    Unrated games (skirmishes) give no arena points of their own. Rated games are never touched.
-#    A player never goes below 0 points. 0 switches a line off.
-###################################################################################################
+# ARENAS (unrated games, also called skirmishes)
+#
 
-# games shorter than this many seconds after the gates open pay and cost nothing
 BloodSport.Arena.Unrated.MinDuration = 30
 
-# points for winning, and for losing
+# for winning
+BloodSport.Arena.Unrated.Win.HKReward = 0
+BloodSport.Arena.Unrated.Win.HonorReward = 0
 BloodSport.Arena.Unrated.Win.APReward = 100
-BloodSport.Arena.Unrated.Lose.APReward = 0
+BloodSport.Arena.Unrated.Win.GoldReward = 0
+BloodSport.Arena.Unrated.Win.XPReward = 0
 
-# points TAKEN for losing, and for leaving (or logging out) while the game is being played
+# for losing
+BloodSport.Arena.Unrated.Lose.HKReward = 0
+BloodSport.Arena.Unrated.Lose.HonorReward = 0
+BloodSport.Arena.Unrated.Lose.APReward = 0
+BloodSport.Arena.Unrated.Lose.GoldReward = 0
+BloodSport.Arena.Unrated.Lose.XPReward = 0
 BloodSport.Arena.Unrated.Lose.APCost = 100
+
+# for leaving (or logging out) while the game is being played
 BloodSport.Arena.Unrated.Leave.APCost = 100
+
+# for every player or bot killed, to the killer and their group
+# Careful: two teams that know each other could trade kills to collect these.
+BloodSport.Arena.Unrated.PerKill.HKReward = 0
+BloodSport.Arena.Unrated.PerKill.HonorReward = 0
+BloodSport.Arena.Unrated.PerKill.APReward = 0
+BloodSport.Arena.Unrated.PerKill.GoldReward = 0
 
 ###################################################################################################
 # THE OPEN WORLD

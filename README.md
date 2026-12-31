@@ -4,10 +4,10 @@ An AzerothCore module for PvP: in battlegrounds and arenas fights last longer, c
 
 ## Features
 
-- **Longer fights:** everybody does less damage and healing (70% of normal).
-- **Shorter crowd control:** stuns, fears, polymorph, roots, silences and the like last half as long.
-- **Battleground rewards:** gold, honor, reputation, experience, arena points and honorable kills, for winning, for losing and for every kill.
-- **Arena points without a rating:** win an unrated game and you earn points; lose it or leave early and you pay.
+- **Longer fights:** everybody does less damage and healing (70% of normal). Less damage in PvP is also how [ChromieCraft](https://www.chromiecraft.com/?p=4441) has done it: 20% less in battlegrounds and arenas.
+- **Shorter crowd control:** stuns, fears, polymorph, roots, silences and the like last half as long. Battlegrounds are a crowd control fest otherwise: you spend more time watching your character than playing it.
+- **Rewards:** gold, honor, reputation, experience, arena points and honorable kills, for winning, for losing and for every kill. Battlegrounds and unrated arena games have the same settings, each with their own values.
+- **Arena points without a rating:** win an unrated arena game and you earn points; lose it or leave early and you pay. Battlegrounds can work like this too (off by default).
 - **Enemy towns:** everybody who lives in a town of the Alliance or the Horde is flagged for PvP. Killing them gives honor and a little gold.
 - **World buffs:** now and then such a kill gives your whole side on that continent a strong buff, such as Rallying Cry of the Dragonslayer.
 
@@ -24,10 +24,10 @@ Copy `conf/BloodSport.conf.dist` to `BloodSport.conf` and edit it. Every option 
 | Option | Default | |
 |---|---|---|
 | `BloodSport.Enable` | `1` | `0` switches the module off. |
-| `BloodSport.DamageRate`, `.HealingRate` | `0.7` | What is left of damage and healing. `1` is no change. |
+| `BloodSport.Battleground.DamageRate`, `.HealingRate`<br>`BloodSport.Arena.DamageRate`, `.HealingRate` | `0.7` | What is left of damage and healing. `1` is no change. |
 | `BloodSport.CC.Arena.DurationRate`, `.CC.Battleground.DurationRate` | `0.5` | How long crowd control lasts. `1` is no change. |
-| `BloodSport.Battleground.Win.*`, `.Lose.*`, `.PerKill.*` | | The rewards. `0` switches one off. |
-| `BloodSport.Arena.Unrated.*` | | Arena points for unrated games, won and lost. |
+| `BloodSport.Battleground.Win.*`, `.Lose.*`, `.PerKill.*`, `.Leave.*`<br>`BloodSport.Arena.Unrated.*` (the same) | | The rewards, and the arena points taken for losing or leaving. `0` switches one off. |
+| `.MinDuration` | `0`, arenas `30` | A game that ends sooner than this many seconds after the gates open gives and costs nothing at its end. |
 | `BloodSport.World.*` | | PvP in enemy towns: the flag, honor, gold and buffs. |
 
 ## Good to know
