@@ -9,6 +9,7 @@
 #include "Chat.h"
 #include "Config.h"
 #include "Creature.h"
+#include "DBCStores.h"
 #include "Formulas.h"
 #include "GameTime.h"
 #include "Group.h"
@@ -18,6 +19,8 @@
 #include "Random.h"
 #include "ScriptMgr.h"
 #include "SpellAuras.h"
+#include "SpellInfo.h"
+#include "SpellMgr.h"
 #include "StringConvert.h"
 #include "StringFormat.h"
 #include "Tokenize.h"
@@ -225,8 +228,28 @@ static void Give(Player* player, Rewards const& r, bool announce)
     }
 }
 
+// a name from the client's data files in the player's language, or in the server's if there is none
+template <typename Names>
+static std::string_view NameFor(Player const* player, Names const& names)
+{
+    char const* name = names[player->GetSession()->GetSessionDbcLocale()];
+    if (!name || !*name)
+        name = names[sWorld->GetDefaultDbcLocale()];
+    return name ? name : "";
+}
+
+// Tells a player who got the buff why: who earned it, where, and with which kill.
+static void ExplainWorldBuff(Player* player, Player const* hero, Creature const* victim, AreaTableEntry const* area, SpellInfo const* buff)
+{
+    std::string const who = player == hero ? "You" : hero->GetName();
+    std::string const where = area ? Acore::StringFormat(" in {}", NameFor(player, area->area_name)) : "";
+    Say(player, "ffc107", Acore::StringFormat("{} struck a blow{} ({} slain). The {} on this continent is rewarded with {}!", who, where,
+        victim->GetNameForLocaleIdx(player->GetSession()->GetSessionDbLocaleIndex()), player->GetTeamId() == TEAM_ALLIANCE ? "Alliance" : "Horde",
+        NameFor(player, buff->SpellName)));
+}
+
 // Now and then a kill brings a strong buff to everybody of the killer's side on that map. Each side has its own cooldown.
-static void MaybeWorldBuff(Player* player)
+static void MaybeWorldBuff(Player* player, Creature const* victim)
 {
     static std::atomic<int64> last[2] = { 0, 0 };
 
@@ -241,10 +264,16 @@ static void MaybeWorldBuff(Player* player)
         return;
 
     uint32 const spell = S.buffs[urand(0, uint32(S.buffs.size()) - 1)];
-    player->GetMap()->DoForAllPlayers([team, spell](Player* p)
+    SpellInfo const* buff = sSpellMgr->GetSpellInfo(spell);
+    if (!buff)
+        return;
+    AreaTableEntry const* area = sAreaTableStore.LookupEntry(victim->GetAreaId());
+    player->GetMap()->DoForAllPlayers([=](Player* p)
     {
-        if (p->IsAlive() && p->GetTeamId() == team)
-            p->CastSpell(p, spell, true);
+        if (!p->IsAlive() || p->GetTeamId() != team)
+            return;
+        p->CastSpell(p, spell, true);
+        ExplainWorldBuff(p, player, victim, area, buff);
     });
 }
 
@@ -284,7 +313,7 @@ static void WorldKill(Player* player, Creature* victim)
     player->ApplyModUInt32Value(PLAYER_FIELD_TODAY_CONTRIBUTION, honor, true);
     if (S.plunder)
         player->ModifyMoney(int32(float(victimLevel * S.plunder) * frand(0.8f, 1.2f)));
-    MaybeWorldBuff(player);
+    MaybeWorldBuff(player, victim);
 }
 
 static bool InBattle(Unit const* unit)

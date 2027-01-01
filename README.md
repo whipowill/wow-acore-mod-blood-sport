@@ -9,7 +9,7 @@ An AzerothCore module for PvP: in battlegrounds and arenas fights last longer, c
 - **Rewards:** gold, honor, reputation, experience, arena points and honorable kills, for winning, for losing and for every kill. Battlegrounds and unrated arena games have the same settings, each with their own values.
 - **Arena points without a rating:** win an unrated arena game and you earn points; lose it or leave early and you pay. Battlegrounds can work like this too (off by default).
 - **Enemy towns:** everybody who lives in a town of the Alliance or the Horde is flagged for PvP. Killing them gives honor and a little gold.
-- **World buffs:** now and then such a kill gives your whole side on that continent a strong buff, such as Rallying Cry of the Dragonslayer.
+- **World buffs:** now and then such a kill gives your whole side on that continent a strong buff, such as Rallying Cry of the Dragonslayer. A line in the chat tells everybody who earned it, and where.
 
 Every number can be changed or switched off. Rated arena games get no extra rewards and no costs.
 
