@@ -1,6 +1,6 @@
 # Blood Sport for AzerothCore
 
-An AzerothCore module for PvP: in battlegrounds and arenas fights last longer, crowd control is shorter and playing pays. Out in the world, enemy towns are worth raiding.
+An AzerothCore module to modify the damage, healing, and rewards of battlegrounds and arenas, and to incentivize world town raids.
 
 ## Features
 
